@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
     android:orientation="vertical"
     android:padding="10dp">
 
-    <!-- Top Bar: Bookshelf Switcher & Settings -->
+    <!-- Top Bar: Bookshelf Switcher, Fullscreen, Hide Video, Settings -->
     <LinearLayout
+        android:id="@+id/topBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -18,25 +20,40 @@
         <Button
             android:id="@+id/btnBookshelf"
             android:layout_width="0dp"
-            android:layout_height="42dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:backgroundTint="@color/surface_card"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="📚 選擇或新增書櫃"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp"
+            android:text="📚 選擇書櫃"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btnFullscreen"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="5dp"
+            android:backgroundTint="@color/btn_neutral"
+            android:minWidth="0dp"
+            android:paddingHorizontal="9dp"
+            android:text="全螢幕"
+            android:textAllCaps="false"
+            android:textColor="@color/accent_blue"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btnToggleVideo"
             android:layout_width="wrap_content"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="5dp"
             android:backgroundTint="@color/btn_neutral"
             android:minWidth="0dp"
-            android:paddingHorizontal="10dp"
-            android:text="隱藏畫面"
+            android:paddingHorizontal="9dp"
+            android:text="隱藏"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
             android:textSize="12sp" />
@@ -44,15 +61,15 @@
         <Button
             android:id="@+id/btnSettings"
             android:layout_width="wrap_content"
-            android:layout_height="42dp"
-            android:layout_marginStart="6dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="5dp"
             android:backgroundTint="@color/btn_neutral"
             android:minWidth="0dp"
-            android:paddingHorizontal="12dp"
+            android:paddingHorizontal="9dp"
             android:text="⚙ 設定"
             android:textAllCaps="false"
             android:textColor="@color/text_primary"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <!-- Video / Audio Player View -->
@@ -69,10 +86,28 @@
             app:resize_mode="fit"
             app:show_buffering="when_playing"
             app:use_controller="true" />
+
+        <Button
+            android:id="@+id/btnExitFullscreen"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="14dp"
+            android:backgroundTint="#AA0F172A"
+            android:minWidth="0dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="0dp"
+            android:text="✕ 退出全螢幕"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Now Playing Title + Speed + Transport Bar -->
     <LinearLayout
+        android:id="@+id/controlsCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -86,7 +121,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="尚未載入單元 — 請點擊上方「選擇或新增書櫃」匯入資料夾"
+            android:text="尚未載入單元 — 請點擊上方「選擇書櫃」匯入資料夾"
             android:textColor="@color/accent_blue"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -263,6 +298,7 @@
 
     <!-- Sliding Window HUD Card -->
     <LinearLayout
+        android:id="@+id/windowHudCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
@@ -280,10 +316,13 @@
                 android:id="@+id/tvWindowSummary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:text="第 1 階段｜視窗：未匯入"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="第 1 階段｜尚未匯入"
                 android:textColor="@color/text_primary"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -292,7 +331,7 @@
                 android:layout_height="wrap_content"
                 android:text="最低完播 0 / 5"
                 android:textColor="@color/accent_green"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
