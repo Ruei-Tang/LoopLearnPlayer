@@ -3,25 +3,38 @@ package com.looplearn.player
 import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
+import android.view.OrientationEventListener
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -35,9 +48,15 @@ import com.google.common.util.concurrent.ListenableFuture
 class MainActivity : AppCompatActivity() {
 
     private lateinit var db: DatabaseHelper
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var topBar: LinearLayout
+    private lateinit var controlsCard: LinearLayout
+    private lateinit var windowHudCard: LinearLayout
     private lateinit var playerView: PlayerView
     private lateinit var videoContainer: FrameLayout
+    private lateinit var btnExitFullscreen: Button
     private lateinit var btnBookshelf: Button
+    private lateinit var btnFullscreen: Button
     private lateinit var btnToggleVideo: Button
     private lateinit var btnSettings: Button
     private lateinit var tvNowPlaying: TextView
@@ -63,6 +82,11 @@ class MainActivity : AppCompatActivity() {
 
     private var isWindowTab: Boolean = true
     private var isVideoVisible: Boolean = true
+    private var isFullscreen: Boolean = false
+    private var isOrientationForcedLandscape: Boolean = false
+    private var isOrientationForcedPortrait: Boolean = false
+    private var lastSystemInsets: Insets = Insets.NONE
+    private var orientationListener: OrientationEventListener? = null
 
     private val busListener: (String?) -> Unit = { toastMsg ->
         if (!toastMsg.isNullOrBlank()) {
@@ -85,13 +109,178 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setupEdgeToEdgeWindow()
         setContentView(R.layout.activity_main)
 
         db = DatabaseHelper.getInstance(this)
         requestNotificationPermissionIfNeeded()
         bindViews()
+        setupWindowInsets()
         setupListeners()
+        setupBackNavigation()
+        setupOrientationUnlockListener()
+
+        val startInLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        applyFullscreenUi(startInLandscape)
         refreshUI()
+    }
+
+    private fun setupEdgeToEdgeWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
+        }
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+    }
+
+    private fun setupWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, windowInsets ->
+            lastSystemInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            applyRootInsetsPadding()
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(rootLayout)
+    }
+
+    private fun applyRootInsetsPadding() {
+        if (isFullscreen) {
+            rootLayout.setPadding(0, 0, 0, 0)
+            val exitLp = btnExitFullscreen.layoutParams as? FrameLayout.LayoutParams
+            if (exitLp != null) {
+                exitLp.topMargin = dpToPx(12)
+                exitLp.marginEnd = dpToPx(14) + lastSystemInsets.right
+                btnExitFullscreen.layoutParams = exitLp
+            }
+        } else {
+            val pad = dpToPx(10)
+            rootLayout.setPadding(
+                pad + lastSystemInsets.left,
+                pad + lastSystemInsets.top,
+                pad + lastSystemInsets.right,
+                pad + lastSystemInsets.bottom
+            )
+        }
+    }
+
+    private fun dpToPx(dp: Int): Int {
+        return (dp * resources.displayMetrics.density).toInt()
+    }
+
+    private fun isSystemAutoRotateEnabled(): Boolean {
+        return try {
+            Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun setupOrientationUnlockListener() {
+        orientationListener = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN || !isSystemAutoRotateEnabled()) return
+                val isPhysicalLandscape = (orientation in 65..115) || (orientation in 245..295)
+                val isPhysicalPortrait = (orientation <= 25) || (orientation >= 335)
+
+                if (isOrientationForcedLandscape && isPhysicalLandscape) {
+                    isOrientationForcedLandscape = false
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                } else if (isOrientationForcedPortrait && isPhysicalPortrait) {
+                    isOrientationForcedPortrait = false
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isFullscreen) {
+                    exitFullscreen()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            applyFullscreenUi(true)
+        } else if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
+            applyFullscreenUi(false)
+        }
+    }
+
+    private fun enterFullscreen() {
+        isOrientationForcedPortrait = false
+        isOrientationForcedLandscape = true
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        applyFullscreenUi(true)
+    }
+
+    private fun exitFullscreen() {
+        val currentlyLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (isOrientationForcedLandscape) {
+            isOrientationForcedLandscape = false
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else if (currentlyLandscape) {
+            isOrientationForcedPortrait = true
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        applyFullscreenUi(false)
+    }
+
+    private fun toggleFullscreen() {
+        if (isFullscreen) {
+            exitFullscreen()
+        } else {
+            enterFullscreen()
+        }
+    }
+
+    private fun applyFullscreenUi(fullscreen: Boolean) {
+        isFullscreen = fullscreen
+        val chromeVisibility = if (fullscreen) View.GONE else View.VISIBLE
+        topBar.visibility = chromeVisibility
+        controlsCard.visibility = chromeVisibility
+        windowHudCard.visibility = chromeVisibility
+        rvTracks.visibility = chromeVisibility
+
+        val lp = videoContainer.layoutParams as LinearLayout.LayoutParams
+        if (fullscreen) {
+            videoContainer.visibility = View.VISIBLE
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.weight = 1f
+            videoContainer.layoutParams = lp
+            btnExitFullscreen.visibility = View.VISIBLE
+
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            videoContainer.visibility = if (isVideoVisible) View.VISIBLE else View.GONE
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = dpToPx(195)
+            lp.weight = 0f
+            videoContainer.layoutParams = lp
+            btnExitFullscreen.visibility = View.GONE
+
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+        applyRootInsetsPadding()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -105,9 +294,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        rootLayout = findViewById(R.id.rootLayout)
+        topBar = findViewById(R.id.topBar)
+        controlsCard = findViewById(R.id.controlsCard)
+        windowHudCard = findViewById(R.id.windowHudCard)
         playerView = findViewById(R.id.playerView)
         videoContainer = findViewById(R.id.videoContainer)
+        btnExitFullscreen = findViewById(R.id.btnExitFullscreen)
         btnBookshelf = findViewById(R.id.btnBookshelf)
+        btnFullscreen = findViewById(R.id.btnFullscreen)
         btnToggleVideo = findViewById(R.id.btnToggleVideo)
         btnSettings = findViewById(R.id.btnSettings)
         tvNowPlaying = findViewById(R.id.tvNowPlaying)
@@ -151,10 +346,30 @@ class MainActivity : AppCompatActivity() {
     private fun setupListeners() {
         btnBookshelf.setOnClickListener { showBookshelfManagerDialog() }
 
+        btnFullscreen.setOnClickListener { enterFullscreen() }
+
+        btnExitFullscreen.setOnClickListener { exitFullscreen() }
+
+        playerView.setFullscreenButtonClickListener {
+            toggleFullscreen()
+        }
+
+        playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { visibility ->
+                if (isFullscreen) {
+                    btnExitFullscreen.visibility = visibility
+                } else {
+                    btnExitFullscreen.visibility = View.GONE
+                }
+            }
+        )
+
         btnToggleVideo.setOnClickListener {
             isVideoVisible = !isVideoVisible
-            videoContainer.visibility = if (isVideoVisible) View.VISIBLE else View.GONE
-            btnToggleVideo.text = if (isVideoVisible) "隱藏畫面" else "顯示畫面"
+            if (!isFullscreen) {
+                videoContainer.visibility = if (isVideoVisible) View.VISIBLE else View.GONE
+            }
+            btnToggleVideo.text = if (isVideoVisible) "隱藏" else "顯示"
         }
 
         btnSettings.setOnClickListener { showSettingsDialog() }
@@ -240,6 +455,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        orientationListener?.enable()
         PlaybackStateBus.register(busListener)
         val sessionToken = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
@@ -253,6 +469,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        orientationListener?.disable()
         PlaybackStateBus.unregister(busListener)
         playerView.player = null
         mediaController?.removeListener(controllerListener)
@@ -303,7 +520,7 @@ class MainActivity : AppCompatActivity() {
         val bookshelf = if (activeId > 0L) db.getBookshelf(activeId) else null
 
         if (bookshelf == null) {
-            btnBookshelf.text = "📚 點此新增資料夾書櫃"
+            btnBookshelf.text = "📚 新增書櫃"
             tvNowPlaying.text = "尚未建立書櫃 — 請點擊上方按鈕選擇 MP3 / MP4 資料夾"
             tvWindowSummary.text = "尚未匯入任何教材"
             tvCycleProgress.text = "0 / 5"
@@ -337,7 +554,7 @@ class MainActivity : AppCompatActivity() {
             "無"
         }
 
-        tvWindowSummary.text = "第 ${bookshelf.stageNumber} 階段｜視窗：$rangeText (共 ${allTracks.size} 單元)"
+        tvWindowSummary.text = "第 ${bookshelf.stageNumber} 階段｜$rangeText (共${allTracks.size}單元)"
         tvCycleProgress.text = "最低完播 $minStageCount / ${bookshelf.cyclesPerShift}"
         pbWindowProgress.max = bookshelf.cyclesPerShift.coerceAtLeast(1)
         pbWindowProgress.progress = minStageCount.coerceIn(0, bookshelf.cyclesPerShift)
