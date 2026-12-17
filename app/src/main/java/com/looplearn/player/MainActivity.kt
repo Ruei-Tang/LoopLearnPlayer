@@ -427,8 +427,7 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("關閉", null)
 
         if (shelves.isEmpty()) {
-            builder.setMessage("目前尚無任何書櫃。
-請點擊「＋ 匯入新資料夾」，選擇存放 MP3 / MP4 單元的資料夾即可開始學習。")
+            builder.setMessage("目前尚無任何書櫃。\n請點擊「＋ 匯入新資料夾」，選擇存放 MP3 / MP4 單元的資料夾即可開始學習。")
         } else {
             builder.setItems(labels) { _, which ->
                 val chosen = shelves[which]
@@ -562,8 +561,7 @@ class MainActivity : AppCompatActivity() {
     private fun showJumpToTrackDialog(track: Track) {
         AlertDialog.Builder(this)
             .setTitle("設定新視窗起點")
-            .setMessage("要將「#${track.sortOrder + 1} ${track.displayName.substringBeforeLast(".")}」設為新的滑動視窗起點嗎？
-（本輪計次將歸零，歷史累計次數保留）")
+            .setMessage("要將「#${track.sortOrder + 1} ${track.displayName.substringBeforeLast(".")}」設為新的滑動視窗起點嗎？\n（本輪計次將歸零，歷史累計次數保留）")
             .setPositiveButton("設為起點") { _, _ ->
                 sendServiceCommand(
                     PlaybackService.ACTION_JUMP_WINDOW_START,
